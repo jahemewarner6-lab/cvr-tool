@@ -144,26 +144,47 @@ export function LedgerView({
       {/* High-density Editable Ledger Table */}
       <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
         <div className="table-scroll overflow-x-auto">
-          <table ref={tableRef} className="w-full min-w-[1280px] border-collapse text-left">
+          <table ref={tableRef} className="w-full min-w-[1300px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/90 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="w-[72px] py-2.5 pl-3 pr-1">Code</th>
                 <th className="min-w-[210px] px-2 py-2.5">Trade Package</th>
                 <th className="w-[128px] px-2 py-2.5 text-right whitespace-nowrap">Original Value</th>
-                <th className="w-[168px] min-w-[168px] px-2 py-2.5 text-right whitespace-nowrap">Approved VOs</th>
+                <th
+                  title="Approved Variations (included in Revised Value)"
+                  className="w-[168px] min-w-[168px] cursor-help px-2 py-2.5 text-right whitespace-nowrap underline decoration-slate-300 decoration-dotted underline-offset-2"
+                >
+                  Approved VOs
+                </th>
                 <th className="w-[128px] bg-slate-100/60 px-2.5 py-2.5 text-right whitespace-nowrap text-slate-700">
                   Revised Value
                 </th>
                 <th className="w-[82px] px-2 py-2.5 text-right whitespace-nowrap">% Complete</th>
-                <th className="w-[126px] bg-slate-100/60 px-2.5 py-2.5 text-right whitespace-nowrap text-slate-700">
+                <th
+                  title="Gross Valuation to Date (% Complete × Revised Value)"
+                  className="w-[126px] cursor-help bg-slate-100/60 px-2.5 py-2.5 text-right whitespace-nowrap text-slate-700 underline decoration-slate-300 decoration-dotted underline-offset-2"
+                >
                   Gross Val.
                 </th>
-                <th className="w-[124px] px-2 py-2.5 text-right whitespace-nowrap">Cost to Date</th>
-                <th className="w-[124px] px-2 py-2.5 text-right whitespace-nowrap">Cost to Complete</th>
-                <th className="w-[128px] bg-slate-100/60 px-2.5 py-2.5 text-right whitespace-nowrap text-slate-700">
+                <th
+                  title="Cost to Date (actual costs incurred)"
+                  className="w-[124px] cursor-help px-2 py-2.5 text-right whitespace-nowrap underline decoration-slate-300 decoration-dotted underline-offset-2"
+                >
+                  Cost to Date
+                </th>
+                <th
+                  title="Cost to Complete (forecast remaining cost)"
+                  className="w-[124px] cursor-help px-2 py-2.5 text-right whitespace-nowrap underline decoration-slate-300 decoration-dotted underline-offset-2"
+                >
+                  Cost to Complete
+                </th>
+                <th
+                  title="Forecast Final Cost (CTD + CTC)"
+                  className="w-[128px] cursor-help bg-slate-100/60 px-2.5 py-2.5 text-right whitespace-nowrap text-slate-700 underline decoration-slate-300 decoration-dotted underline-offset-2"
+                >
                   Forecast Final
                 </th>
-                <th className="w-[132px] px-3 py-2.5 text-right whitespace-nowrap">Variance £</th>
+                <th className="w-[148px] min-w-[148px] px-3 py-2.5 text-right whitespace-nowrap">Variance £</th>
                 <th className="w-[64px] min-w-[64px] max-w-[64px] py-2.5 pr-2" />
               </tr>
             </thead>
@@ -353,10 +374,10 @@ export function LedgerView({
                       </td>
 
                       {/* Variance £ (auto, color-coded) */}
-                      <td className="px-3 py-1.5 text-right align-middle">
+                      <td className="w-[148px] min-w-[148px] px-3 py-1.5 text-right align-middle whitespace-nowrap">
                         <div className="flex flex-col items-end">
                           <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold tabular-nums ${
+                            className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-[12px] font-semibold tabular-nums ${
                               pkg.variancePence === 0
                                 ? "bg-slate-100 text-slate-600"
                                 : isSaving
@@ -367,7 +388,7 @@ export function LedgerView({
                             {formatGBP(pkg.variancePence, { showSign: true })}
                           </span>
                           <span
-                            className={`mt-0.5 font-mono text-[10px] tabular-nums ${
+                            className={`mt-0.5 whitespace-nowrap font-mono text-[10px] tabular-nums ${
                               pkg.variancePence === 0
                                 ? "text-slate-400"
                                 : isSaving
@@ -448,17 +469,17 @@ export function LedgerView({
                   <td className="bg-slate-100/90 px-2.5 py-2.5 text-right font-mono text-[12.5px] tabular-nums">
                     {formatGBP(summary.totalForecastFinalCostPence)}
                   </td>
-                  <td className="px-3 py-2.5 text-right">
+                  <td className="w-[148px] min-w-[148px] px-3 py-2.5 text-right whitespace-nowrap">
                     <div className="flex flex-col items-end">
                       <span
-                        className={`font-mono text-[12.5px] font-bold tabular-nums ${
+                        className={`whitespace-nowrap font-mono text-[12.5px] font-bold tabular-nums ${
                           summary.projectedMarginPence >= 0 ? "text-emerald-700" : "text-rose-700"
                         }`}
                       >
                         {formatGBP(summary.projectedMarginPence, { showSign: true })}
                       </span>
                       <span
-                        className={`font-mono text-[10px] font-medium tabular-nums ${
+                        className={`whitespace-nowrap font-mono text-[10px] font-medium tabular-nums ${
                           summary.projectedMarginPence >= 0 ? "text-emerald-600" : "text-rose-600"
                         }`}
                       >

@@ -324,13 +324,38 @@ export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) 
                 <th className="whitespace-nowrap py-1.5 pl-3 pr-2 print:py-1 print:pl-2">Code</th>
                 <th className="whitespace-nowrap px-2 py-1.5 print:py-1">Trade Package</th>
                 <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">Original</th>
-                <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">Appr. VOs</th>
+                <th
+                  title="Approved Variations (included in Revised Value)"
+                  className="cursor-help whitespace-nowrap px-2 py-1.5 text-right underline decoration-slate-300 decoration-dotted underline-offset-2 print:py-1 print:no-underline"
+                >
+                  Appr. VOs
+                </th>
                 <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">Revised Value</th>
                 <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">% Comp.</th>
-                <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">Gross Val.</th>
-                <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">CTD</th>
-                <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">CTC</th>
-                <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">FFC</th>
+                <th
+                  title="Gross Valuation to Date (% Complete × Revised Value)"
+                  className="cursor-help whitespace-nowrap px-2 py-1.5 text-right underline decoration-slate-300 decoration-dotted underline-offset-2 print:py-1 print:no-underline"
+                >
+                  Gross Val.
+                </th>
+                <th
+                  title="Cost to Date (actual costs incurred)"
+                  className="cursor-help whitespace-nowrap px-2 py-1.5 text-right underline decoration-slate-300 decoration-dotted underline-offset-2 print:py-1 print:no-underline"
+                >
+                  CTD
+                </th>
+                <th
+                  title="Cost to Complete (forecast remaining cost)"
+                  className="cursor-help whitespace-nowrap px-2 py-1.5 text-right underline decoration-slate-300 decoration-dotted underline-offset-2 print:py-1 print:no-underline"
+                >
+                  CTC
+                </th>
+                <th
+                  title="Forecast Final Cost (CTD + CTC)"
+                  className="cursor-help whitespace-nowrap px-2 py-1.5 text-right underline decoration-slate-300 decoration-dotted underline-offset-2 print:py-1 print:no-underline"
+                >
+                  FFC
+                </th>
                 <th className="whitespace-nowrap px-2 py-1.5 text-right print:py-1">Variance £</th>
                 <th className="whitespace-nowrap py-1.5 pl-2 pr-3 text-right print:py-1 print:pr-2">
                   Margin %
@@ -346,12 +371,20 @@ export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) 
                       {pkg.code}
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 font-medium text-slate-900 print:py-[3px]">
-                      <span>{pkg.name}</span>
-                      {pkg.pendingCount > 0 && (
-                        <span className="ml-1.5 inline-flex items-center whitespace-nowrap rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-amber-700 ring-1 ring-inset ring-amber-200/70 print:px-1 print:text-[8px]">
-                          {pkg.pendingCount}P ({formatGBPCompact(pkg.pendingVariationsPence)})
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{pkg.name}</span>
+                        {pkg.pendingCount > 0 && (
+                          <>
+                            {" "}
+                            <span
+                              title={`${pkg.pendingCount} pending variation(s) excluded from Revised Value`}
+                              className="inline-flex items-center whitespace-nowrap rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-amber-700 ring-1 ring-inset ring-amber-200/70 print:px-1 print:text-[8px]"
+                            >
+                              {pkg.pendingCount}P ({formatGBPCompact(pkg.pendingVariationsPence)})
+                            </span>
+                          </>
+                        )}
+                      </span>
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums text-slate-600 print:py-[3px]">
                       {formatGBP(pkg.originalValuePence, { whole: true })}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ExecutiveSnapshot } from "@/components/ExecutiveSnapshot";
 import { KpiStrip } from "@/components/KpiStrip";
 import { LedgerView } from "@/components/LedgerView";
@@ -25,6 +25,7 @@ export function CvrApp() {
   const [activeView, setActiveView] = useState<ActiveView>("ledger");
   const [drawerPackageId, setDrawerPackageId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [pendingPrint, setPendingPrint] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const projects = useCvrStore((s) => s.projects);
@@ -68,19 +69,40 @@ export function CvrApp() {
     showToast("Exported CVR & Variation Register to CSV");
   };
 
+  useEffect(() => {
+    if (!pendingPrint || activeView !== "snapshot" || !hydrated) return;
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let rafId1 = 0;
+    let rafId2 = 0;
+
+    // Wait two animation frames after React commits the Snapshot view & latest data
+    // so Recharts ResponsiveContainer finishes measuring and rendering its SVG.
+    rafId1 = requestAnimationFrame(() => {
+      rafId2 = requestAnimationFrame(() => {
+        timerId = setTimeout(() => {
+          if (cancelled) return;
+          setPendingPrint(false);
+          window.print();
+        }, 80);
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId1);
+      cancelAnimationFrame(rafId2);
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [pendingPrint, activeView, hydrated, activeProject.updatedAt]);
+
   const handleExportPdf = () => {
     setDrawerPackageId(null);
     if (activeView !== "snapshot") {
       setActiveView("snapshot");
-      // Allow React + Recharts to paint the snapshot layout before opening print dialog
-      requestAnimationFrame(() => {
-        setTimeout(() => {
-          window.print();
-        }, 120);
-      });
-    } else {
-      window.print();
     }
+    setPendingPrint(true);
   };
 
   const handleDeletePackage = (packageId: string) => {
