@@ -3,14 +3,48 @@
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
 import { createSeedProjects } from "@/lib/seedData";
+import { validatePersistedState } from "@/lib/validation";
 import type { CvrProject, TradePackage, Variation, VariationStatus } from "@/types/cvr";
+
+const STORAGE_KEY = "uk-qs-cvr-storage-v1";
+
+/** Track recovery events from corrupted/invalid localStorage so the UI can inform the user. */
+let lastRecoveryReason: string | null = null;
+
+export function consumeRecoveryNotice(): string | null {
+  const notice = lastRecoveryReason;
+  lastRecoveryReason = null;
+  return notice;
+}
+
+function recordRecovery(reason: string): void {
+  lastRecoveryReason = reason;
+  console.warn(`[CVR Storage Recovery] ${reason} Resetting to sample UK construction data.`);
+}
 
 const safeStorage: StateStorage = {
   getItem: (name) => {
     if (typeof window === "undefined") return null;
     try {
-      return window.localStorage.getItem(name);
+      const raw = window.localStorage.getItem(name);
+      if (raw === null) return null;
+
+      // Pre-validate JSON syntax BEFORE Zustand persist calls JSON.parse,
+      // preventing permanent hydration freezes on corrupted strings (CORR-01).
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        window.localStorage.removeItem(name);
+        recordRecovery("Stored data was not a valid JSON object.");
+        return null;
+      }
+      return raw;
     } catch {
+      try {
+        window.localStorage.removeItem(name);
+      } catch {
+        // Ignore storage removal errors
+      }
+      recordRecovery("Stored browser data was corrupted or unreadable.");
       return null;
     }
   },
@@ -50,6 +84,12 @@ function nextPackageCode(packages: TradePackage[]): string {
 function nextVariationRef(pkg: TradePackage): string {
   const count = pkg.variations.length + 1;
   return `VAR-${pkg.code}-${String(count).padStart(2, "0")}`;
+}
+
+function toSafeRoundedInt(value: unknown, fallback = 0): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const rounded = Math.round(value);
+  return Number.isSafeInteger(rounded) ? rounded : fallback;
 }
 
 export interface CvrState {
@@ -192,7 +232,18 @@ export const useCvrStore = create<CvrState>()(
         },
 
         updateProjectMeta: (patch) => {
-          updateActiveProject((project) => ({ ...project, ...patch }));
+          updateActiveProject((project) => ({
+            ...project,
+            ...patch,
+            retentionBps:
+              patch.retentionBps !== undefined
+                ? Math.max(0, Math.min(2500, toSafeRoundedInt(patch.retentionBps, project.retentionBps)))
+                : project.retentionBps,
+            previouslyCertifiedPence:
+              patch.previouslyCertifiedPence !== undefined
+                ? toSafeRoundedInt(patch.previouslyCertifiedPence, project.previouslyCertifiedPence)
+                : project.previouslyCertifiedPence,
+          }));
         },
 
         addPackage: () => {
@@ -220,9 +271,29 @@ export const useCvrStore = create<CvrState>()(
         updatePackage: (packageId, patch) => {
           updateActiveProject((project) => ({
             ...project,
-            packages: project.packages.map((pkg) =>
-              pkg.id === packageId ? { ...pkg, ...patch } : pkg
-            ),
+            packages: project.packages.map((pkg) => {
+              if (pkg.id !== packageId) return pkg;
+              return {
+                ...pkg,
+                ...patch,
+                originalValuePence:
+                  patch.originalValuePence !== undefined
+                    ? toSafeRoundedInt(patch.originalValuePence, pkg.originalValuePence)
+                    : pkg.originalValuePence,
+                percentCompleteBps:
+                  patch.percentCompleteBps !== undefined
+                    ? Math.max(0, Math.min(10000, toSafeRoundedInt(patch.percentCompleteBps, pkg.percentCompleteBps)))
+                    : pkg.percentCompleteBps,
+                ctdPence:
+                  patch.ctdPence !== undefined
+                    ? toSafeRoundedInt(patch.ctdPence, pkg.ctdPence)
+                    : pkg.ctdPence,
+                ctcPence:
+                  patch.ctcPence !== undefined
+                    ? toSafeRoundedInt(patch.ctcPence, pkg.ctcPence)
+                    : pkg.ctcPence,
+              };
+            }),
           }));
         },
 
@@ -254,6 +325,7 @@ export const useCvrStore = create<CvrState>()(
         addVariation: (packageId, input) => {
           const id = makeId("var");
           const today = new Date().toISOString().slice(0, 10);
+          const safeValue = toSafeRoundedInt(input.valuePence, 0);
           updateActiveProject((project) => ({
             ...project,
             packages: project.packages.map((pkg) => {
@@ -263,7 +335,7 @@ export const useCvrStore = create<CvrState>()(
                 ref: input.ref?.trim() || nextVariationRef(pkg),
                 description: input.description.trim() || "Variation instruction",
                 status: input.status,
-                valuePence: Math.round(input.valuePence),
+                valuePence: safeValue,
                 createdAt: today,
                 notes: input.notes?.trim() || undefined,
               };
@@ -280,9 +352,17 @@ export const useCvrStore = create<CvrState>()(
               if (pkg.id !== packageId) return pkg;
               return {
                 ...pkg,
-                variations: pkg.variations.map((v) =>
-                  v.id === variationId ? { ...v, ...patch } : v
-                ),
+                variations: pkg.variations.map((v) => {
+                  if (v.id !== variationId) return v;
+                  return {
+                    ...v,
+                    ...patch,
+                    valuePence:
+                      patch.valuePence !== undefined
+                        ? toSafeRoundedInt(patch.valuePence, v.valuePence)
+                        : v.valuePence,
+                  };
+                }),
               };
             }),
           }));
@@ -311,13 +391,52 @@ export const useCvrStore = create<CvrState>()(
       };
     },
     {
-      name: "uk-qs-cvr-storage-v1",
+      name: STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => safeStorage),
       partialize: (state) => ({
         projects: state.projects,
         activeProjectId: state.activeProjectId,
       }),
+      merge: (persistedState, currentState) => {
+        if (persistedState === undefined || persistedState === null) {
+          return currentState;
+        }
+        const validation = validatePersistedState(persistedState);
+        if (!validation.valid || !validation.projects || !validation.activeProjectId) {
+          recordRecovery(validation.reason ?? "Invalid saved state detected.");
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.removeItem(STORAGE_KEY);
+            } catch {
+              // Ignore
+            }
+          }
+          const fresh = createSeedProjects();
+          return {
+            ...currentState,
+            projects: fresh,
+            activeProjectId: fresh[0].id,
+          };
+        }
+        return {
+          ...currentState,
+          projects: validation.projects,
+          activeProjectId: validation.activeProjectId,
+        };
+      },
+      onRehydrateStorage: () => (_state, error) => {
+        if (error) {
+          recordRecovery("Failed to restore saved data from localStorage.");
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.removeItem(STORAGE_KEY);
+            } catch {
+              // Ignore
+            }
+          }
+        }
+      },
     }
   )
 );

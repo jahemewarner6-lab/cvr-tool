@@ -5,11 +5,11 @@ import { ExecutiveSnapshot } from "@/components/ExecutiveSnapshot";
 import { KpiStrip } from "@/components/KpiStrip";
 import { LedgerView } from "@/components/LedgerView";
 import { ProjectHeader } from "@/components/ProjectHeader";
-import { Toast } from "@/components/Toast";
+import { Toast, type ToastTone } from "@/components/Toast";
 import { VariationDrawer } from "@/components/VariationDrawer";
 import { computeProjectSummary } from "@/lib/calculations";
 import { exportProjectToCsv } from "@/lib/csv";
-import { useCvrStore } from "@/store/useCvrStore";
+import { consumeRecoveryNotice, useCvrStore } from "@/store/useCvrStore";
 import type { ActiveView } from "@/types/cvr";
 
 function useHydrated(): boolean {
@@ -24,7 +24,7 @@ export function CvrApp() {
   const hydrated = useHydrated();
   const [activeView, setActiveView] = useState<ActiveView>("ledger");
   const [drawerPackageId, setDrawerPackageId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const [pendingPrint, setPendingPrint] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -58,11 +58,27 @@ export function CvrApp() {
     [activeProject, drawerPackageId]
   );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
+  const showToast = (message: string, tone: ToastTone = "success") => {
+    setToast({ message, tone });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 2600);
+    toastTimerRef.current = setTimeout(() => setToast(null), tone === "success" ? 2600 : 3800);
   };
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const notice = consumeRecoveryNotice();
+    if (notice) {
+      const id = setTimeout(() => {
+        setToast({
+          message: `Storage recovered: ${notice} Loaded default sample project.`,
+          tone: "warning",
+        });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(null), 5000);
+      }, 0);
+      return () => clearTimeout(id);
+    }
+  }, [hydrated]);
 
   const handleExportCsv = () => {
     exportProjectToCsv(activeProject);
@@ -161,6 +177,7 @@ export function CvrApp() {
         onUpdateMeta={updateProjectMeta}
         onExportCsv={handleExportCsv}
         onExportPdf={handleExportPdf}
+        onNotice={showToast}
       />
 
       <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6 print:max-w-none print:p-0">
@@ -174,6 +191,7 @@ export function CvrApp() {
               onDeletePackage={handleDeletePackage}
               onDuplicatePackage={duplicatePackage}
               onOpenVariations={(id) => setDrawerPackageId(id)}
+              onNotice={showToast}
             />
           </div>
         ) : (
@@ -185,12 +203,13 @@ export function CvrApp() {
         key={drawerPackage?.id ?? "closed"}
         pkg={drawerPackage}
         onClose={() => setDrawerPackageId(null)}
+        onNotice={showToast}
         onAddVariation={addVariation}
         onUpdateVariation={updateVariation}
         onDeleteVariation={deleteVariation}
       />
 
-      <Toast message={toast} />
+      <Toast message={toast?.message ?? null} tone={toast?.tone ?? "success"} />
     </div>
   );
 }

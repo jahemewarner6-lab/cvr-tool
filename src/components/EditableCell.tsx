@@ -5,8 +5,8 @@ import {
   bpsToInputString,
   formatGBP,
   formatPercent,
-  parsePercentToBps,
-  parsePoundsToPence,
+  parsePercentToBpsDetailed,
+  parsePoundsToPenceDetailed,
   penceToInputString,
 } from "@/lib/money";
 
@@ -16,6 +16,8 @@ interface EditableCellProps {
   mode: EditableCellMode;
   value: string | number;
   onCommit: (nextValue: string | number) => void;
+  /** Optional callback for user-facing validation/clamping feedback notices. */
+  onNotice?: (message: string, tone: "warning" | "error") => void;
   /** Row & column coordinates used for spreadsheet keyboard navigation */
   rowIndex?: number;
   colIndex?: number;
@@ -36,6 +38,7 @@ export function EditableCell({
   mode,
   value,
   onCommit,
+  onNotice,
   rowIndex,
   colIndex,
   onNavigate,
@@ -52,16 +55,24 @@ export function EditableCell({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [rejectedFlash, setRejectedFlash] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const skipBlurRef = useRef(false);
   const seedKeyRef = useRef<string | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const valueToDraft = (val: string | number): string => {
     if (mode === "currency") return penceToInputString(Number(val));
     if (mode === "percent") return bpsToInputString(Number(val));
     return String(val);
   };
+
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (editing && inputRef.current) {
@@ -76,6 +87,12 @@ export function EditableCell({
     }
   }, [editing]);
 
+  const triggerRejectedFlash = () => {
+    setRejectedFlash(true);
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => setRejectedFlash(false), 1600);
+  };
+
   const startEditing = (initialDraft?: string) => {
     setInvalid(false);
     if (initialDraft !== undefined) {
@@ -87,29 +104,49 @@ export function EditableCell({
     setEditing(true);
   };
 
-  const commitDraft = (): boolean => {
+  const commitDraft = (allowRevertOnInvalid = false): boolean => {
     if (mode === "text") {
       const next = draft;
       if (next !== String(value)) onCommit(next);
       setInvalid(false);
       return true;
     }
+
     if (mode === "currency") {
-      const parsed = parsePoundsToPence(draft);
-      if (parsed === null) {
+      const result = parsePoundsToPenceDetailed(draft);
+      if (!result.ok) {
         setInvalid(true);
+        triggerRejectedFlash();
+        onNotice?.(result.message, result.code === "empty" ? "warning" : "error");
+        if (allowRevertOnInvalid) {
+          setDraft(valueToDraft(value));
+          return true;
+        }
         return false;
       }
-      if (parsed !== Number(value)) onCommit(parsed);
+      if (result.pence !== Number(value)) onCommit(result.pence);
       setInvalid(false);
       return true;
     }
-    const parsedBps = parsePercentToBps(draft, minBps, maxBps);
-    if (parsedBps === null) {
+
+    const result = parsePercentToBpsDetailed(draft, minBps, maxBps);
+    if (!result.ok) {
       setInvalid(true);
+      triggerRejectedFlash();
+      onNotice?.(result.message, result.code === "empty" ? "warning" : "error");
+      if (allowRevertOnInvalid) {
+        setDraft(valueToDraft(value));
+        return true;
+      }
       return false;
     }
-    if (parsedBps !== Number(value)) onCommit(parsedBps);
+    if (result.clamped) {
+      const label =
+        ariaLabel?.replace(/ for .*/, "").replace(/ percentage$/i, "") || "Value";
+      const limit = result.rawBps > maxBps ? maxBps : minBps;
+      onNotice?.(`${label} clamped to ${formatPercent(limit, 1)}`, "warning");
+    }
+    if (result.bps !== Number(value)) onCommit(result.bps);
     setInvalid(false);
     return true;
   };
@@ -125,7 +162,7 @@ export function EditableCell({
     }
 
     if (e.key === "Tab") {
-      const ok = commitDraft();
+      const ok = commitDraft(false);
       if (!ok) {
         e.preventDefault();
         return;
@@ -141,7 +178,7 @@ export function EditableCell({
 
     if (e.key === "Enter") {
       e.preventDefault();
-      const ok = commitDraft();
+      const ok = commitDraft(false);
       if (!ok) return;
       skipBlurRef.current = true;
       setEditing(false);
@@ -160,7 +197,6 @@ export function EditableCell({
       return;
     }
     if (e.key === "Tab" && onNavigate && rowIndex !== undefined && colIndex !== undefined) {
-      // Allow natural tabbing when not editing, unless we want arrow keys too
       return;
     }
     if (onNavigate && rowIndex !== undefined && colIndex !== undefined) {
@@ -192,7 +228,7 @@ export function EditableCell({
       !e.ctrlKey &&
       !e.altKey
     ) {
-      if (mode === "text" || /^[0-9.\-£]$/.test(e.key)) {
+      if (mode === "text" || /^[0-9.\-£(]$/.test(e.key)) {
         e.preventDefault();
         startEditing(e.key);
       }
@@ -221,6 +257,7 @@ export function EditableCell({
         inputMode={mode === "text" ? "text" : "decimal"}
         value={draft}
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
         data-cell-input={cellKey}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -231,16 +268,14 @@ export function EditableCell({
             skipBlurRef.current = false;
             return;
           }
-          const ok = commitDraft();
-          if (!ok) {
-            setInvalid(false);
-          }
+          commitDraft(true);
+          setInvalid(false);
           setEditing(false);
         }}
         onKeyDown={handleKeyDown}
         className={`w-full rounded-md bg-white px-2 py-1 text-[12.5px] leading-tight text-slate-900 outline-none ring-2 transition-shadow ${
           invalid
-            ? "ring-rose-500 border-rose-400"
+            ? "ring-rose-500 border-rose-500 bg-rose-50/40"
             : "ring-slate-900/20 border-slate-400 focus:ring-blue-500/40"
         } border ${mono ? "font-mono tabular-nums" : ""} ${
           align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"
@@ -259,8 +294,8 @@ export function EditableCell({
       onKeyDown={handleButtonKeyDown}
       title="Click or press Enter to edit"
       className={`group flex w-full items-center rounded-md px-2 py-1 text-[12.5px] leading-tight transition-colors hover:bg-slate-100/90 focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:bg-blue-50/40 ${
-        mono ? "font-mono tabular-nums" : ""
-      } ${alignClass} ${className}`}
+        rejectedFlash ? "ring-2 ring-rose-400 bg-rose-50/50" : ""
+      } ${mono ? "font-mono tabular-nums" : ""} ${alignClass} ${className}`}
     >
       {renderedText ? (
         <span className="truncate">{renderedText}</span>

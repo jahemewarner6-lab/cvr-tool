@@ -12,12 +12,13 @@ import {
 } from "lucide-react";
 import { EditableCell } from "@/components/EditableCell";
 import { computePackageMetrics } from "@/lib/calculations";
-import { formatGBP, parsePoundsToPence } from "@/lib/money";
+import { formatGBP, parsePoundsToPenceDetailed } from "@/lib/money";
 import type { TradePackage, Variation, VariationStatus } from "@/types/cvr";
 
 interface VariationDrawerProps {
   pkg: TradePackage | null;
   onClose: () => void;
+  onNotice?: (message: string, tone: "warning" | "error") => void;
   onAddVariation: (
     packageId: string,
     input: { ref?: string; description: string; status: VariationStatus; valuePence: number; notes?: string }
@@ -41,6 +42,7 @@ const STATUS_BADGE_STYLES: Record<VariationStatus, string> = {
 export function VariationDrawer({
   pkg,
   onClose,
+  onNotice,
   onAddVariation,
   onUpdateVariation,
   onDeleteVariation,
@@ -75,16 +77,16 @@ export function VariationDrawer({
       setFormError("Enter a short description for this variation.");
       return;
     }
-    const parsed = parsePoundsToPence(valueInput || "0");
-    if (parsed === null) {
-      setFormError("Enter a valid GBP amount (e.g. 12500, -4500, or 8.5k).");
+    const parsed = parsePoundsToPenceDetailed(valueInput.trim() === "" ? "0" : valueInput);
+    if (!parsed.ok) {
+      setFormError(parsed.message);
       return;
     }
     onAddVariation(pkg.id, {
       ref: refInput,
       description: descInput,
       status: statusInput,
-      valuePence: parsed,
+      valuePence: parsed.pence,
       notes: notesInput,
     });
     setRefInput("");
@@ -147,6 +149,28 @@ export function VariationDrawer({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Negative Revised Value Warning Banner */}
+        {metrics.revisedValuePence < 0 && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-[12px] text-rose-800"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <div>
+              <p className="font-semibold text-rose-900">
+                Negative Revised Value Warning
+              </p>
+              <p className="text-[11.5px] text-rose-700">
+                Approved omissions exceed the Original Contract Sum, leaving a Revised Value of{" "}
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatGBP(metrics.revisedValuePence)}
+                </span>
+                . Review omission values before issuing this valuation.
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Summary Cards: Approved (in Revised Value) vs Pending (Risk/Opportunity) */}
         <div className="grid grid-cols-3 gap-2.5 border-b border-slate-100 bg-slate-50/70 px-5 py-3">
@@ -285,6 +309,7 @@ export function VariationDrawer({
                           onCommit={(val) =>
                             onUpdateVariation(pkg.id, v.id, { valuePence: Number(val) })
                           }
+                          onNotice={onNotice}
                           ariaLabel={`Value for ${v.ref}`}
                           className={`px-1.5 py-0.5 text-[12.5px] font-semibold ${
                             v.status === "Rejected"

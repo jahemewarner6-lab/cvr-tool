@@ -37,6 +37,7 @@ interface ProjectHeaderProps {
   ) => void;
   onExportCsv: () => void;
   onExportPdf: () => void;
+  onNotice?: (message: string, tone: "warning" | "error") => void;
 }
 
 export function ProjectHeader({
@@ -51,6 +52,7 @@ export function ProjectHeader({
   onUpdateMeta,
   onExportCsv,
   onExportPdf,
+  onNotice,
 }: ProjectHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -213,6 +215,7 @@ export function ProjectHeader({
                       value={activeProject.retentionBps}
                       displayText={formatPercent(activeProject.retentionBps, 1)}
                       onCommit={(val) => onUpdateMeta({ retentionBps: Number(val) })}
+                      onNotice={onNotice}
                       ariaLabel="Retention percentage"
                       minBps={0}
                       maxBps={2500}
@@ -230,6 +233,7 @@ export function ProjectHeader({
                       value={activeProject.previouslyCertifiedPence}
                       displayText={formatGBP(activeProject.previouslyCertifiedPence)}
                       onCommit={(val) => onUpdateMeta({ previouslyCertifiedPence: Number(val) })}
+                      onNotice={onNotice}
                       ariaLabel="Previously Certified amount"
                       className="px-1.5 py-0.5 text-[11.5px] font-medium text-slate-700"
                       inputClassName="text-[11.5px] py-0.5 px-1.5"

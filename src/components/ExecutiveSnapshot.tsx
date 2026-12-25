@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { AlertTriangle } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,13 +22,52 @@ interface ExecutiveSnapshotProps {
 }
 
 export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) {
-  const chartData = summary.packages.map((pkg) => ({
-    label: `${pkg.code} ${pkg.name}`,
-    fullName: `${pkg.code} — ${pkg.name}`,
-    revised: Number((pkg.revisedValuePence / 100).toFixed(2)),
-    forecast: Number((pkg.forecastFinalCostPence / 100).toFixed(2)),
-    variancePence: pkg.variancePence,
-  }));
+  const isHighVolume = summary.packages.length > 12;
+
+  const chartData = (() => {
+    if (!isHighVolume) {
+      return summary.packages.map((pkg) => ({
+        label: `${pkg.code} ${pkg.name}`,
+        fullName: `${pkg.code} — ${pkg.name}`,
+        revised: Number((pkg.revisedValuePence / 100).toFixed(2)),
+        forecast: Number((pkg.forecastFinalCostPence / 100).toFixed(2)),
+        variancePence: pkg.variancePence,
+      }));
+    }
+
+    // Aggregate beyond top 10 packages by Revised Value so bars never crush unreadable.
+    const sorted = [...summary.packages].sort(
+      (a, b) => b.revisedValuePence - a.revisedValuePence
+    );
+    const top10 = sorted.slice(0, 10);
+    const rest = sorted.slice(10);
+
+    let otherRevisedPence = 0;
+    let otherForecastPence = 0;
+    let otherVariancePence = 0;
+    for (const pkg of rest) {
+      otherRevisedPence += pkg.revisedValuePence;
+      otherForecastPence += pkg.forecastFinalCostPence;
+      otherVariancePence += pkg.variancePence;
+    }
+
+    return [
+      ...top10.map((pkg) => ({
+        label: `${pkg.code} ${pkg.name}`,
+        fullName: `${pkg.code} — ${pkg.name}`,
+        revised: Number((pkg.revisedValuePence / 100).toFixed(2)),
+        forecast: Number((pkg.forecastFinalCostPence / 100).toFixed(2)),
+        variancePence: pkg.variancePence,
+      })),
+      {
+        label: `All Other Packages (${rest.length})`,
+        fullName: `All Other Packages (${rest.length} trades aggregated)`,
+        revised: Number((otherRevisedPence / 100).toFixed(2)),
+        forecast: Number((otherForecastPence / 100).toFixed(2)),
+        variancePence: otherVariancePence,
+      },
+    ];
+  })();
 
   const maxWaterfall = Math.max(
     summary.totalGrossValuationPence,
@@ -77,7 +117,11 @@ export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) 
   ];
 
   return (
-    <div className="print-sheet mx-auto w-full max-w-[1380px] rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none sm:p-6">
+    <div
+      className={`${
+        isHighVolume ? "print-sheet-multi" : "print-sheet"
+      } mx-auto w-full max-w-[1380px] rounded-2xl border border-slate-200 bg-white p-5 shadow-sm print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none sm:p-6`}
+    >
       {/* Report Title Header */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-3 print:pb-2">
         <div>
@@ -142,7 +186,9 @@ export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) 
                 Revised Value vs. Forecast Final Cost
               </h2>
               <p className="text-[10.5px] text-slate-500 print:text-[9.5px]">
-                By trade package (GBP, ex. VAT)
+                {isHighVolume
+                  ? `Top 10 of ${summary.packages.length} packages by Revised Value + All Other (${summary.packages.length - 10})`
+                  : "By trade package (GBP, ex. VAT)"}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-3 text-[10.5px] font-medium whitespace-nowrap print:text-[9.5px]">
@@ -394,8 +440,22 @@ export function ExecutiveSnapshot({ project, summary }: ExecutiveSnapshotProps) 
                         ? "—"
                         : formatGBP(pkg.approvedVariationsPence, { showSign: true, whole: true })}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono font-semibold tabular-nums text-slate-900 print:py-[3px]">
-                      {formatGBP(pkg.revisedValuePence, { whole: true })}
+                    <td
+                      className={`whitespace-nowrap px-2 py-1.5 text-right font-mono font-semibold tabular-nums print:py-[3px] ${
+                        pkg.revisedValuePence < 0 ? "text-rose-700" : "text-slate-900"
+                      }`}
+                    >
+                      {pkg.revisedValuePence < 0 ? (
+                        <span
+                          title="Warning: Approved omissions exceed Original Value — Revised Value is negative"
+                          className="inline-flex items-center gap-1 rounded bg-rose-50 px-1 py-0.5 text-rose-700 ring-1 ring-inset ring-rose-200"
+                        >
+                          <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                          <span>{formatGBP(pkg.revisedValuePence, { whole: true })}</span>
+                        </span>
+                      ) : (
+                        formatGBP(pkg.revisedValuePence, { whole: true })
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono tabular-nums text-slate-700 print:py-[3px]">
                       {formatPercent(pkg.percentCompleteBps, 0)}

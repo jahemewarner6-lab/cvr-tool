@@ -83,6 +83,33 @@ body {
     overflow: visible !important;
   }
 
+  /* Multi-page clean A4 landscape pagination for large ledgers (>12 packages) */
+  .print-sheet-multi {
+    page-break-inside: auto;
+    break-inside: auto;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-sheet-multi table thead {
+    display: table-header-group;
+  }
+
+  .print-sheet-multi table tfoot {
+    display: table-row-group;
+  }
+
+  .print-sheet-multi table tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
   .table-scroll {
     overflow: visible !important;
   }

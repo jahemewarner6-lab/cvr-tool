@@ -7,6 +7,7 @@ import {
   Plus,
   Trash2,
   AlertCircle,
+  AlertTriangle,
   Keyboard,
 } from "lucide-react";
 import { EditableCell } from "@/components/EditableCell";
@@ -28,6 +29,7 @@ interface LedgerViewProps {
   onDeletePackage: (packageId: string) => void;
   onDuplicatePackage: (packageId: string) => void;
   onOpenVariations: (packageId: string) => void;
+  onNotice?: (message: string, tone: "warning" | "error") => void;
 }
 
 // Editable column indices within each row:
@@ -41,6 +43,7 @@ export function LedgerView({
   onDeletePackage,
   onDuplicatePackage,
   onOpenVariations,
+  onNotice,
 }: LedgerViewProps) {
   const tableRef = useRef<HTMLTableElement>(null);
   const rowCount = summary.packages.length;
@@ -260,6 +263,7 @@ export function LedgerView({
                           rowIndex={rowIndex}
                           colIndex={2}
                           onNavigate={handleNavigate}
+                          onNotice={onNotice}
                           onCommit={(val) =>
                             onUpdatePackage(pkg.id, { originalValuePence: Number(val) })
                           }
@@ -302,8 +306,24 @@ export function LedgerView({
                       </td>
 
                       {/* Revised Value (auto) */}
-                      <td className="bg-slate-50/70 px-2.5 py-1.5 text-right font-mono text-[12.5px] font-semibold text-slate-900 tabular-nums align-middle">
-                        {formatGBP(pkg.revisedValuePence)}
+                      <td
+                        className={`px-2.5 py-1.5 text-right font-mono text-[12.5px] font-semibold tabular-nums align-middle whitespace-nowrap ${
+                          pkg.revisedValuePence < 0
+                            ? "bg-rose-50/70 text-rose-700"
+                            : "bg-slate-50/70 text-slate-900"
+                        }`}
+                      >
+                        {pkg.revisedValuePence < 0 ? (
+                          <span
+                            title="Warning: Approved omissions exceed Original Value — Revised Value is negative"
+                            className="inline-flex items-center justify-end gap-1 rounded bg-rose-100/90 px-1.5 py-0.5 text-rose-800 ring-1 ring-inset ring-rose-300"
+                          >
+                            <AlertTriangle className="h-3 w-3 shrink-0 text-rose-600" />
+                            <span>{formatGBP(pkg.revisedValuePence)}</span>
+                          </span>
+                        ) : (
+                          formatGBP(pkg.revisedValuePence)
+                        )}
                       </td>
 
                       {/* Col 3: % Complete */}
@@ -315,11 +335,12 @@ export function LedgerView({
                             rowIndex={rowIndex}
                             colIndex={3}
                             onNavigate={handleNavigate}
+                            onNotice={onNotice}
                             displayText={formatPercent(pkg.percentCompleteBps, 1)}
                             onCommit={(val) =>
                               onUpdatePackage(pkg.id, { percentCompleteBps: Number(val) })
                             }
-                            ariaLabel={`Percent complete for ${pkg.name}`}
+                            ariaLabel={`% Complete for ${pkg.name}`}
                             className="text-slate-800"
                           />
                           <div className="mx-2 mt-0.5 h-1 overflow-hidden rounded-full bg-slate-100">
@@ -344,6 +365,7 @@ export function LedgerView({
                           rowIndex={rowIndex}
                           colIndex={4}
                           onNavigate={handleNavigate}
+                          onNotice={onNotice}
                           onCommit={(val) =>
                             onUpdatePackage(pkg.id, { ctdPence: Number(val) })
                           }
@@ -360,6 +382,7 @@ export function LedgerView({
                           rowIndex={rowIndex}
                           colIndex={5}
                           onNavigate={handleNavigate}
+                          onNotice={onNotice}
                           onCommit={(val) =>
                             onUpdatePackage(pkg.id, { ctcPence: Number(val) })
                           }
